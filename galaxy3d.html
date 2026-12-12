@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thiên Hà 3D + Lỗ Đen 🌌</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #000;
+      overflow: hidden;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #fff;
+    }
+    canvas { display: block; }
+
+    #info-panel {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      width: 320px;
+      background: rgba(8, 12, 28, 0.9);
+      border: 1px solid rgba(100, 160, 255, 0.35);
+      border-radius: 16px;
+      padding: 22px;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 10px 40px rgba(0,0,0,0.6), 0 0 30px rgba(60,120,255,0.12);
+      opacity: 0;
+      transform: translateX(40px);
+      transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+      z-index: 100;
+    }
+    #info-panel.visible {
+      opacity: 1;
+      transform: translateX(0);
+      pointer-events: auto;
+    }
+    #info-panel h2 {
+      font-size: 22px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      background: linear-gradient(90deg, #93c5fd, #c4b5fd);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    #info-panel .type {
+      font-size: 13px;
+      color: #7dd3fc;
+      margin-bottom: 16px;
+    }
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-size: 14px;
+    }
+    .info-row:last-of-type { border-bottom: none; }
+    .label { color: #94a3b8; }
+    .value { color: #e2e8f0; font-weight: 500; }
+    .desc {
+      margin-top: 14px;
+      font-size: 13px;
+      line-height: 1.55;
+      color: #cbd5e1;
+    }
+    #close-btn {
+      position: absolute;
+      top: 14px; right: 14px;
+      width: 28px; height: 28px;
+      border: none;
+      background: rgba(255,255,255,0.08);
+      color: #94a3b8;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 16px;
+      display: flex; align-items: center; justify-content: center;
+      transition: 0.2s;
+    }
+    #close-btn:hover {
+      background: rgba(255,255,255,0.15);
+      color: #fff;
+    }
+
+    #hint {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.55);
+      padding: 10px 22px;
+      border-radius: 30px;
+      font-size: 13px;
+      color: rgba(255,255,255,0.75);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.08);
+      z-index: 50;
+      text-align: center;
+      line-height: 1.5;
+      transition: opacity 0.6s;
+      pointer-events: none;
+    }
+    #hint.hidden { opacity: 0; }
+
+    #controls {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 50;
+    }
+    .ctrl-btn {
+      width: 42px; height: 42px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(10,15,35,0.75);
+      color: #e2e8f0;
+      border-radius: 12px;
+      cursor: pointer;
+      font-size: 18px;
+      display: flex; align-items: center; justify-content: center;
+      backdrop-filter: blur(8px);
+      transition: 0.2s;
+    }
+    .ctrl-btn:hover {
+      background: rgba(40,70,140,0.8);
+      border-color: rgba(100,160,255,0.45);
+    }
+  </style>
+</head>
+<body>
+  <div id="controls">
+    <button class="ctrl-btn" id="btn-reset" title="Về trung tâm">⟳</button>
+    <button class="ctrl-btn" id="btn-auto" title="Bật/tắt tự xoay">🌀</button>
+  </div>
+
+  <div id="info-panel">
+    <button id="close-btn">×</button>
+    <h2 id="star-name">—</h2>
+    <div class="type" id="star-type">—</div>
+    <div class="info-row"><span class="label">Khoảng cách</span><span class="value" id="star-distance">—</span></div>
+    <div class="info-row"><span class="label">Khối lượng</span><span class="value" id="star-mass">—</span></div>
+    <div class="info-row"><span class="label">Nhiệt độ</span><span class="value" id="star-temp">—</span></div>
+    <div class="info-row"><span class="label">Độ sáng</span><span class="value" id="star-luminosity">—</span></div>
+    <div class="desc" id="star-desc">—</div>
+  </div>
+
+  <div id="hint">
+    Kéo chuột để xoay • Lăn để zoom • Click ngôi sao / lỗ đen để xem thông tin<br>
+    Giữ chuột phải để di chuyển camera
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ========== DỮ LIỆU ==========
+    const starNames = [
+      "Sirius","Canopus","Arcturus","Vega","Capella","Rigel","Procyon","Betelgeuse",
+      "Altair","Aldebaran","Antares","Spica","Pollux","Fomalhaut","Deneb","Regulus",
+      "Castor","Bellatrix","Polaris","Algol","Mira","Alnitak","Alnilam","Mintaka",
+      "Saiph","Achernar","Hadar","Acrux","Gacrux","Alioth","Dubhe","Merak","Phecda",
+      "Megrez","Alkaid","Mizar","Alcor","Thuban","Kochab","Pherkad","Schedar","Caph",
+      "Ruchbah","Segin","Navi","Dschubba","Acrab","Shaula","Lesath","Nunki","Ascella",
+      "Rasalhague","Cebalrai","Sabik","Alpha Centauri A","Alpha Centauri B","Proxima Centauri",
+      "Barnard's Star","Wolf 359","Epsilon Eridani","Tau Ceti","Procyon B","61 Cygni A",
+      "TRAPPIST-1","Kepler-186","Kepler-452","HD 209458","51 Pegasi","Gliese 581",
+      "UY Scuti","VY Canis Majoris","RW Cephei","Mu Cephei","Rho Cassiopeiae","Stephenson 2-18"
+    ];
+
+    const starTypes = [
+      { name: "Sao lùn trắng",     color: 0xe0f2fe, temp: "8.000–40.000 K", mass: "0.5–0.7 M☉" },
+      { name: "Sao lùn đỏ",        color: 0xfca5a5, temp: "2.400–3.700 K", mass: "0.08–0.5 M☉" },
+      { name: "Sao lùn vàng",      color: 0xfde68a, temp: "5.300–6.000 K", mass: "0.8–1.2 M☉" },
+      { name: "Sao khổng lồ đỏ",   color: 0xfb923c, temp: "3.200–4.500 K", mass: "0.5–8 M☉" },
+      { name: "Sao siêu khổng lồ", color: 0xf87171, temp: "3.500–20.000 K", mass: "10–100+ M☉" },
+      { name: "Sao loại B",        color: 0x93c5fd, temp: "10.000–30.000 K", mass: "2–16 M☉" },
+      { name: "Sao loại A",        color: 0xe0f2fe, temp: "7.500–10.000 K", mass: "1.5–2.5 M☉" },
+      { name: "Sao loại F",        color: 0xfef9c3, temp: "6.000–7.500 K", mass: "1.1–1.6 M☉" },
+      { name: "Sao neutron",       color: 0xc4b5fd, temp: "≥100.000 K", mass: "1.4–2.2 M☉" },
+      { name: "Sao đôi",           color: 0xa5b4fc, temp: "Biến thiên", mass: "Tổng hợp" }
+    ];
+
+    const descriptions = [
+      "Ngôi sao sáng, dễ quan sát bằng mắt thường vào những đêm quang đãng.",
+      "Nằm trên nhánh xoắn ốc của thiên hà, cách hệ Mặt Trời hàng trăm năm ánh sáng.",
+      "Có thể có hệ hành tinh. Các nhà thiên văn đang tiếp tục nghiên cứu.",
+      "Ngôi sao già, đã trải qua hàng tỷ năm và sắp bước vào giai đoạn cuối đời.",
+      "Ánh sáng từ ngôi sao này phải mất hàng nghìn năm mới đến Trái Đất.",
+      "Thuộc nhóm sao biến quang, độ sáng thay đổi theo chu kỳ.",
+      "Một trong những ngôi sao gần nhất với hệ Mặt Trời trong khu vực này.",
+      "Có từ trường mạnh và phát ra bức xạ tia X đáng kể.",
+      "Được đặt tên theo thần thoại cổ đại, gắn liền với nhiều câu chuyện dân gian.",
+      "Đang trong giai đoạn đốt cháy heli ở lõi, tạo nên độ sáng cực lớn."
+    ];
+
+    // ========== THREE.JS SETUP ==========
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x02040a, 0.00032);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 6000);
+    camera.position.set(0, 320, 580);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setClearColor(0x02040a);
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 60;
+    controls.maxDistance = 2000;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.3;
+    controls.enablePan = true;
+
+    // Ánh sáng
+    scene.add(new THREE.AmbientLight(0x223355, 0.35));
+    const coreLight = new THREE.PointLight(0xffcc88, 3.5, 500, 1.5);
+    coreLight.position.set(0, 0, 0);
+    scene.add(coreLight);
+
+    const galaxyGroup = new THREE.Group();
+    scene.add(galaxyGroup);
+
+    const interactiveObjects = []; // sao + lỗ đen có thể click
+
+    // ========== LỖ ĐEN + ĐĨA BỒI TỤ ==========
+    function createBlackHole() {
+      const bhGroup = new THREE.Group();
+
+      // 1. Chân trời sự kiện (đen tuyệt đối)
+      const eventHorizon = new THREE.Mesh(
+        new THREE.SphereGeometry(14, 64, 64),
+        new THREE.MeshBasicMaterial({ color: 0x000000 })
+      );
+      bhGroup.add(eventHorizon);
+
+      // 2. Vòng photon (photon ring) - sáng rất mạnh
+      const photonRingGeo = new THREE.RingGeometry(15.5, 17.2, 128);
+      const photonRingMat = new THREE.MeshBasicMaterial({
+        color: 0xffeacc,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const photonRing = new THREE.Mesh(photonRingGeo, photonRingMat);
+      photonRing.rotation.x = Math.PI / 2;
+      bhGroup.add(photonRing);
+
+      // 3. Đĩa bồi tụ (Accretion Disk) - nhiều lớp
+      for (let i = 0; i < 5; i++) {
+        const inner = 18 + i * 9;
+        const outer = inner + 8 + i * 2;
+        const diskGeo = new THREE.RingGeometry(inner, outer, 128);
+        
+        // Màu từ nóng (trong) → lạnh hơn (ngoài)
+        const t = i / 4;
+        const color = new THREE.Color().setHSL(0.08 - t * 0.06, 0.9, 0.55 + t * 0.15);
+        
+        const diskMat = new THREE.MeshBasicMaterial({
+          color: color,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.55 - i * 0.08,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        const disk = new THREE.Mesh(diskGeo, diskMat);
+        disk.rotation.x = Math.PI / 2;
+        // Nghiêng nhẹ cho đẹp
+        disk.rotation.z = (Math.random() - 0.5) * 0.08;
+        disk.userData = { speed: 0.004 + i * 0.0015, layer: i };
+        bhGroup.add(disk);
+      }
+
+      // 4. Hào quang bên ngoài
+      const glowCanvas = document.createElement('canvas');
+      glowCanvas.width = 256; glowCanvas.height = 256;
+      const gctx = glowCanvas.getContext('2d');
+      const g = gctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+      g.addColorStop(0, 'rgba(255,200,120,0.5)');
+      g.addColorStop(0.3, 'rgba(255,140,60,0.25)');
+      g.addColorStop(0.6, 'rgba(180,80,255,0.08)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      gctx.fillStyle = g;
+      gctx.fillRect(0, 0, 256, 256);
+
+      const glowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: new THREE.CanvasTexture(glowCanvas),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        opacity: 0.9
+      }));
+      glowSprite.scale.set(110, 110, 1);
+      bhGroup.add(glowSprite);
+
+      // 5. Jets (tia phụt) - 2 phía
+      for (const dir of [1, -1]) {
+        const jetGeo = new THREE.CylinderGeometry(1.5, 0.3, 180, 16, 1, true);
+        const jetMat = new THREE.MeshBasicMaterial({
+          color: 0xaaccff,
+          transparent: true,
+          opacity: 0.18,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide
+        });
+        const jet = new THREE.Mesh(jetGeo, jetMat);
+        jet.position.y = dir * 100;
+        bhGroup.add(jet);
+
+        // Đầu jet sáng hơn
+        const tip = new THREE.Mesh(
+          new THREE.SphereGeometry(3, 16, 16),
+          new THREE.MeshBasicMaterial({
+            color: 0xddeeff,
+            transparent: true,
+            opacity: 0.4,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        tip.position.y = dir * 190;
+        bhGroup.add(tip);
+      }
+
+      // Clickable info cho lỗ đen
+      const hitSphere = new THREE.Mesh(
+        new THREE.SphereGeometry(22, 16, 16),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitSphere.userData = {
+        name: "Lỗ đen siêu khối lượng",
+        type: "Sagittarius A* (mô phỏng)",
+        mass: "~4.3 triệu M☉",
+        temp: "Chân trời sự kiện ~0 K",
+        distance: "Trung tâm thiên hà",
+        luminosity: "Đĩa bồi tụ rất sáng",
+        desc: "Lỗ đen siêu khối lượng nằm ở trung tâm thiên hà. Vật chất bị hút vào tạo thành đĩa bồi tụ nóng rực và phát ra bức xạ mạnh. Hai tia plasma (jets) phụt ra theo trục quay.",
+        isStar: true,
+        isBlackHole: true
+      };
+      bhGroup.add(hitSphere);
+      interactiveObjects.push(hitSphere);
+
+      galaxyGroup.add(bhGroup);
+      return bhGroup;
+    }
+
+    const blackHole = createBlackHole();
+
+    // ========== THIÊN HÀ XOẮN ỐC ==========
+    function createGalaxy() {
+      const arms = 4;
+      const armSeparation = (Math.PI * 2) / arms;
+      const totalStars = 12000;
+
+      const positions = [];
+      const colors = [];
+      const sizes = [];
+
+      for (let i = 0; i < totalStars; i++) {
+        const arm = i % arms;
+        const distance = Math.pow(Math.random(), 0.62) * 480;
+        const angle = arm * armSeparation + (distance / 480) * 5.5 + (Math.random() - 0.5) * 0.55;
+
+        // Nhiễu để nhánh không quá đều
+        const noise = (Math.random() - 0.5) * distance * 0.2;
+        const x = Math.cos(angle) * distance + noise;
+        const z = Math.sin(angle) * distance + noise * 0.85;
+        // Đĩa mỏng, dày hơn ở tâm
+        const y = (Math.random() - 0.5) * Math.pow(distance / 480, 0.55) * 32;
+
+        // Tăng mật độ sao nhỏ quanh nhánh
+        const sizeRoll = Math.random();
+        let size, typeIndex;
+
+        if (sizeRoll > 0.994) {
+          size = 4.2 + Math.random() * 3.2;
+          typeIndex = Math.random() > 0.45 ? 4 : 3;
+        } else if (sizeRoll > 0.975) {
+          size = 2.6 + Math.random() * 1.6;
+          typeIndex = 2 + Math.floor(Math.random() * 4);
+        } else if (sizeRoll > 0.86) {
+          size = 1.4 + Math.random() * 1.1;
+          typeIndex = Math.floor(Math.random() * starTypes.length);
+        } else {
+          // Sao rất nhỏ - tạo hiệu ứng "bụi sao" quanh nhánh
+          size = 0.35 + Math.random() * 0.85;
+          typeIndex = Math.floor(Math.random() * 3);
+        }
+
+        const type = starTypes[typeIndex];
+        const color = new THREE.Color(type.color);
+
+        // Làm sao gần tâm hơi đỏ/cam hơn (ảnh hưởng lỗ đen)
+        if (distance < 80) {
+          color.lerp(new THREE.Color(0xff8844), 0.35);
+        }
+
+        positions.push(x, y, z);
+        colors.push(color.r, color.g, color.b);
+        sizes.push(size);
+
+        // Sao lớn có thể click
+        if (size > 2.5 || (size > 1.8 && Math.random() > 0.96)) {
+          const name = starNames[i % starNames.length] + (i >= starNames.length ? `-${Math.floor(i / starNames.length)}` : "");
+          const radius = Math.sqrt(x*x + y*y + z*z);
+
+          const canvas = document.createElement('canvas');
+          canvas.width = 64; canvas.height = 64;
+          const ctx = canvas.getContext('2d');
+          const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+          grad.addColorStop(0, 'rgba(255,255,255,1)');
+          grad.addColorStop(0.22, `rgba(${color.r*255|0},${color.g*255|0},${color.b*255|0},0.95)`);
+          grad.addColorStop(0.5, `rgba(${color.r*255|0},${color.g*255|0},${color.b*255|0},0.25)`);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 64, 64);
+
+          const texture = new THREE.CanvasTexture(canvas);
+          const mat = new THREE.SpriteMaterial({
+            map: texture,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          });
+          const sprite = new THREE.Sprite(mat);
+          sprite.position.set(x, y, z);
+          sprite.scale.set(size * 2.6, size * 2.6, 1);
+          sprite.userData = {
+            name,
+            type: type.name,
+            mass: type.mass,
+            temp: type.temp,
+            distance: (radius * 3.6 + Math.random() * 50).toFixed(0) + " năm ánh sáng",
+            luminosity: (Math.pow(size, 2.1) * (0.55 + Math.random())).toFixed(1) + " L☉",
+            desc: descriptions[Math.floor(Math.random() * descriptions.length)],
+            isStar: true
+          };
+          galaxyGroup.add(sprite);
+          interactiveObjects.push(sprite);
+        }
+      }
+
+      // Points cho hàng nghìn sao nhỏ (tạo cảm giác dày đặc quanh nhánh)
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+      const pointsMaterial = new THREE.PointsMaterial({
+        size: 1.9,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.88,
+        sizeAttenuation: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+
+      const points = new THREE.Points(geometry, pointsMaterial);
+      galaxyGroup.add(points);
+
+      // Thêm lớp bụi sao rất nhỏ quanh các nhánh (hiệu ứng "chấm sao nhỏ")
+      const dustPositions = [];
+      const dustColors = [];
+      for (let i = 0; i < 6000; i++) {
+        const arm = i % arms;
+        const distance = 60 + Math.pow(Math.random(), 0.5) * 420;
+        const angle = arm * armSeparation + (distance / 480) * 5.5 + (Math.random() - 0.5) * 0.9;
+        const noise = (Math.random() - 0.5) * distance * 0.28;
+        const x = Math.cos(angle) * distance + noise;
+        const z = Math.sin(angle) * distance + noise * 0.9;
+        const y = (Math.random() - 0.5) * 18;
+
+        dustPositions.push(x, y, z);
+        // Màu tím xanh nhạt / trắng
+        const c = new THREE.Color().setHSL(0.6 + Math.random() * 0.15, 0.4, 0.6 + Math.random() * 0.3);
+        dustColors.push(c.r, c.g, c.b);
+      }
+
+      const dustGeo = new THREE.BufferGeometry();
+      dustGeo.setAttribute('position', new THREE.Float32BufferAttribute(dustPositions, 3));
+      dustGeo.setAttribute('color', new THREE.Float32BufferAttribute(dustColors, 3));
+
+      const dustMat = new THREE.PointsMaterial({
+        size: 0.9,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.55,
+        sizeAttenuation: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      galaxyGroup.add(new THREE.Points(dustGeo, dustMat));
+
+      // Tinh vân
+      for (let i = 0; i < 10; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 100 + Math.random() * 320;
+        const nebulaCanvas = document.createElement('canvas');
+        nebulaCanvas.width = 128; nebulaCanvas.height = 128;
+        const nctx = nebulaCanvas.getContext('2d');
+        const ng = nctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+        const hue = 210 + Math.random() * 90;
+        ng.addColorStop(0, `hsla(${hue},75%,65%,0.28)`);
+        ng.addColorStop(0.45, `hsla(${hue},60%,45%,0.1)`);
+        ng.addColorStop(1, 'rgba(0,0,0,0)');
+        nctx.fillStyle = ng;
+        nctx.fillRect(0, 0, 128, 128);
+
+        const nebula = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: new THREE.CanvasTexture(nebulaCanvas),
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          opacity: 0.65
+        }));
+        nebula.position.set(
+          Math.cos(angle) * dist,
+          (Math.random() - 0.5) * 25,
+          Math.sin(angle) * dist
+        );
+        nebula.scale.set(55 + Math.random() * 60, 35 + Math.random() * 40, 1);
+        galaxyGroup.add(nebula);
+      }
+    }
+
+    createGalaxy();
+
+    // ========== TƯƠNG TÁC ==========
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+
+    function onClick(event) {
+      mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      raycaster.params.Sprite = { threshold: 10 };
+      raycaster.params.Mesh = { threshold: 5 };
+
+      const intersects = raycaster.intersectObjects(interactiveObjects, true);
+
+      if (intersects.length > 0) {
+        let obj = intersects[0].object;
+        // Đi lên parent nếu cần
+        while (obj && !obj.userData?.isStar) {
+          obj = obj.parent;
+        }
+        if (obj && obj.userData?.isStar) {
+          showStarInfo(obj.userData);
+          document.getElementById('hint').classList.add('hidden');
+        }
+      } else {
+        hideStarInfo();
+      }
+    }
+
+    function showStarInfo(data) {
+      document.getElementById('star-name').textContent = data.name;
+      document.getElementById('star-type').textContent = data.type;
+      document.getElementById('star-distance').textContent = data.distance;
+      document.getElementById('star-mass').textContent = data.mass;
+      document.getElementById('star-temp').textContent = data.temp;
+      document.getElementById('star-luminosity').textContent = data.luminosity;
+      document.getElementById('star-desc').textContent = data.desc;
+      document.getElementById('info-panel').classList.add('visible');
+    }
+
+    function hideStarInfo() {
+      document.getElementById('info-panel').classList.remove('visible');
+    }
+
+    renderer.domElement.addEventListener('click', onClick);
+    document.getElementById('close-btn').addEventListener('click', hideStarInfo);
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      camera.position.set(0, 320, 580);
+      controls.target.set(0, 0, 0);
+      controls.update();
+      hideStarInfo();
+    });
+
+    let autoRotate = true;
+    document.getElementById('btn-auto').addEventListener('click', () => {
+      autoRotate = !autoRotate;
+      controls.autoRotate = autoRotate;
+    });
+
+    controls.addEventListener('start', () => {
+      document.getElementById('hint').classList.add('hidden');
+    });
+
+    // ========== ANIMATION ==========
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+
+      // Thiên hà xoay chậm
+      galaxyGroup.rotation.y += 0.00035;
+
+      // Đĩa bồi tụ quay nhanh hơn
+      blackHole.children.forEach(child => {
+        if (child.userData && child.userData.speed) {
+          child.rotation.z += child.userData.speed;
+        }
+      });
+
+      // Photon ring quay nhẹ
+      const photon = blackHole.children.find(c => c.geometry?.type === 'RingGeometry' && c.material.color.getHex() === 0xffeacc);
+      if (photon) photon.rotation.z += 0.008;
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
